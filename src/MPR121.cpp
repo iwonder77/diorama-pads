@@ -3,15 +3,15 @@
 
 MPR121::MPR121() {}
 
-bool MPR121::begin(uint8_t i2caddr, TwoWire *theWire, uint8_t touchThreshold,
-                   uint8_t releaseThreshold, bool autoconfig) {
-  if (i2c_dev)
-    delete i2c_dev;
-  i2c_dev = new Adafruit_I2CDevice(i2caddr, theWire);
+bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
+                   uint8_t release_threshold, bool autoconfig) {
+  if (i2c_dev_)
+    delete i2c_dev_;
+  i2c_dev_ = new Adafruit_I2CDevice(i2c_addr, wire);
   delay(10);
 
-  if (!i2c_dev->begin()) {
-    Serial.print(i2caddr, HEX);
+  if (!i2c_dev_->begin()) {
+    Serial.print(i2c_addr, HEX);
     Serial.println(": I2C Fail");
     return false;
   }
@@ -32,28 +32,28 @@ bool MPR121::begin(uint8_t i2caddr, TwoWire *theWire, uint8_t touchThreshold,
 
   uint8_t c = readRegister8(MPR121_CONFIG2);
   if (c != 0x24) {
-    Serial.print(i2caddr, HEX);
+    Serial.print(i2c_addr, HEX);
     Serial.println(": Reset Fail");
     return false;
   }
 
-  setThresholds(touchThreshold, releaseThreshold);
+  setThresholds(touch_threshold, release_threshold);
 
   // ---------- CONFIG1 & CONFIG2 REGISTERS ----------
-  writeRegister(MPR121_CONFIG1, Config::Touch::REG_CONFIG1);
-  writeRegister(MPR121_CONFIG2, Config::Touch::REG_CONFIG2);
+  writeRegister(MPR121_CONFIG1, config::touch::REG_CONFIG1);
+  writeRegister(MPR121_CONFIG2, config::touch::REG_CONFIG2);
   // ----------------------------------------
 
   // ---------- BASELINE TRACKING REGISTERS ----------
-  writeRegister(MPR121_MHDF, Config::Touch::MHDF);
-  writeRegister(MPR121_NHDF, Config::Touch::NHDF);
-  writeRegister(MPR121_NCLF, Config::Touch::NCLF);
-  writeRegister(MPR121_FDLF, Config::Touch::FDLF);
+  writeRegister(MPR121_MHDF, config::touch::MHDF);
+  writeRegister(MPR121_NHDF, config::touch::NHDF);
+  writeRegister(MPR121_NCLF, config::touch::NCLF);
+  writeRegister(MPR121_FDLF, config::touch::FDLF);
 
-  writeRegister(MPR121_MHDR, Config::Touch::MHDR);
-  writeRegister(MPR121_NHDR, Config::Touch::NHDR);
-  writeRegister(MPR121_NCLR, Config::Touch::NCLR);
-  writeRegister(MPR121_FDLR, Config::Touch::FDLR);
+  writeRegister(MPR121_MHDR, config::touch::MHDR);
+  writeRegister(MPR121_NHDR, config::touch::NHDR);
+  writeRegister(MPR121_NCLR, config::touch::NCLR);
+  writeRegister(MPR121_FDLR, config::touch::FDLR);
 
   writeRegister(MPR121_NHDT, 0x00);
   writeRegister(MPR121_NCLT, 0x00);
@@ -69,7 +69,7 @@ bool MPR121::begin(uint8_t i2caddr, TwoWire *theWire, uint8_t touchThreshold,
   // --------------------------------
 
   // ---------- TRANSITION TO RUN Mode ----------
-  writeRegister(MPR121_ECR, Config::Touch::REG_ECR_RUN);
+  writeRegister(MPR121_ECR, config::touch::REG_ECR_RUN);
   // --------------------------------------------
 
   // auto-config triggers after transition to run mode (previous writeRegister()
@@ -107,9 +107,9 @@ uint16_t MPR121::baselineData(uint8_t electrode) {
 }
 
 uint8_t MPR121::readRegister8(uint8_t reg) {
-  Adafruit_BusIO_Register thereg = Adafruit_BusIO_Register(i2c_dev, reg, 1);
+  Adafruit_BusIO_Register the_reg = Adafruit_BusIO_Register(i2c_dev_, reg, 1);
 
-  return (thereg.read());
+  return (the_reg.read());
 }
 
 void MPR121::writeRegister(uint8_t reg, uint8_t value) {
@@ -118,7 +118,7 @@ void MPR121::writeRegister(uint8_t reg, uint8_t value) {
 
   // first get the current set value of the MPR121_ECR register
   Adafruit_BusIO_Register ecr_reg =
-      Adafruit_BusIO_Register(i2c_dev, MPR121_ECR, 1);
+      Adafruit_BusIO_Register(i2c_dev_, MPR121_ECR, 1);
 
   uint8_t ecr_backup = ecr_reg.read();
   if ((reg == MPR121_ECR) || ((0x73 <= reg) && (reg <= 0x7A))) {
@@ -130,7 +130,7 @@ void MPR121::writeRegister(uint8_t reg, uint8_t value) {
     ecr_reg.write(0x00);
   }
 
-  Adafruit_BusIO_Register the_reg = Adafruit_BusIO_Register(i2c_dev, reg, 1);
+  Adafruit_BusIO_Register the_reg = Adafruit_BusIO_Register(i2c_dev_, reg, 1);
   the_reg.write(value);
 
   if (stop_required) {
@@ -147,71 +147,71 @@ void MPR121::setThresholds(uint8_t touch, uint8_t release) {
   }
 }
 
-void MPR121::setAutoconfig(boolean autoconfig) {
+void MPR121::setAutoconfig(bool autoconfig) {
   if (autoconfig) {
     // enable auto-reconfiguration and auto-configuration bits of
     // AUTOCONFIG0 register and write to them
     uint8_t are = 1;
     uint8_t ace = 1;
-    uint8_t reg_autoconfig0_true = (Config::Touch::FFI << 6) |
-                                   (Config::Touch::RETRY << 4) |
-                                   (Config::Touch::BVA << 2) | (are << 1) | ace;
+    uint8_t reg_autoconfig0_true = (config::touch::FFI << 6) |
+                                   (config::touch::RETRY << 4) |
+                                   (config::touch::BVA << 2) | (are << 1) | ace;
 
     writeRegister(MPR121_AUTOCONFIG0, reg_autoconfig0_true);
 
-    writeRegister(MPR121_UPLIMIT, Config::Touch::USL);
-    writeRegister(MPR121_TARGETLIMIT, Config::Touch::TL);
-    writeRegister(MPR121_LOWLIMIT, Config::Touch::LSL);
+    writeRegister(MPR121_UPLIMIT, config::touch::USL);
+    writeRegister(MPR121_TARGETLIMIT, config::touch::TL);
+    writeRegister(MPR121_LOWLIMIT, config::touch::LSL);
     // note the autoconfiguration will take effect when we transition from
     // STOP -> RUN modes
   } else {
-    writeRegister(MPR121_AUTOCONFIG0, Config::Touch::REG_AUTOCONFIG0);
+    writeRegister(MPR121_AUTOCONFIG0, config::touch::REG_AUTOCONFIG0);
   }
 }
 
 uint16_t MPR121::touched() {
-  uint16_t touchMask = 0;
+  uint16_t touch_mask = 0;
 
-  for (uint8_t i = 0; i < Config::Touch::NUM_ELECTRODES; i++) {
+  for (uint8_t i = 0; i < config::touch::NUM_ELECTRODES; i++) {
     uint16_t f = filteredData(i);
     uint16_t b = baselineData(i);
     int16_t d = (int16_t)f - (int16_t)b;
 
     // smoothen out delta readings with ema filter
-    smoothDelta[i] += Config::Touch::ALPHA * (d - smoothDelta[i]);
+    smooth_delta_[i] += config::touch::ALPHA * (d - smooth_delta_[i]);
 
     // --- TOUCH DETECTION (w/ hysteresis + debounce) ---
-    if (!isTouched[i]) {
+    if (!is_touched_[i]) {
       // candidate for touch detection
-      if (smoothDelta[i] < Config::Touch::DELTA_TOUCH_THRESHOLD) {
-        if (++touchDebounceCount[i] >= Config::Touch::DEBOUNCE_COUNT) {
-          isTouched[i] = true;         // mark electrode as touched
-          releaseDebounceCount[i] = 0; // start release counter at 0
+      if (smooth_delta_[i] < config::touch::DELTA_TOUCH_THRESHOLD) {
+        if (++touch_debounce_count_[i] >= config::touch::DEBOUNCE_COUNT) {
+          is_touched_[i] = true;         // mark electrode as touched
+          release_debounce_count_[i] = 0; // start release counter at 0
         }
       } else {
-        touchDebounceCount[i] = 0; // reset touch counter
+        touch_debounce_count_[i] = 0; // reset touch counter
       }
     }
     // --- RELEASE DETECTION (also w/ hysteresis + debounce) ---
     else {
       // candidate for release detection (currently touched)
-      if (smoothDelta[i] > Config::Touch::DELTA_RELEASE_THRESHOLD) {
-        if (++releaseDebounceCount[i] >= Config::Touch::DEBOUNCE_COUNT) {
-          isTouched[i] = false;      // mark as untouched
-          touchDebounceCount[i] = 0; // start touch counter at 0
+      if (smooth_delta_[i] > config::touch::DELTA_RELEASE_THRESHOLD) {
+        if (++release_debounce_count_[i] >= config::touch::DEBOUNCE_COUNT) {
+          is_touched_[i] = false;      // mark as untouched
+          touch_debounce_count_[i] = 0; // start touch counter at 0
         }
       } else {
-        releaseDebounceCount[i] = 0; // reset release counter
+        release_debounce_count_[i] = 0; // reset release counter
       }
     }
 
     // build output bitmask
-    if (isTouched[i]) {
-      touchMask |= (1 << i);
+    if (is_touched_[i]) {
+      touch_mask |= (1 << i);
     }
   }
 
-  return touchMask;
+  return touch_mask;
 }
 
 void MPR121::verifyRegisters() {
@@ -293,7 +293,8 @@ void MPR121::dumpCapData(uint8_t electrode) {
   int16_t d = (int16_t)f - (int16_t)b;
 
   // smoothen out delta readings with ema filter
-  smoothDelta[electrode] += Config::Touch::ALPHA * (d - smoothDelta[electrode]);
+  smooth_delta_[electrode] +=
+      config::touch::ALPHA * (d - smooth_delta_[electrode]);
 
   // print results
   Serial.print(electrode);
@@ -302,7 +303,7 @@ void MPR121::dumpCapData(uint8_t electrode) {
   Serial.print(",");
   Serial.print(b);
   Serial.print(",");
-  Serial.print(smoothDelta[electrode]);
+  Serial.print(smooth_delta_[electrode]);
   Serial.println();
 }
 

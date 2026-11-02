@@ -1,5 +1,14 @@
-#ifndef MPR121_H
-#define MPR121_H
+#pragma once
+/**
+ * MPR121.h
+ *
+ * Driver for the NXP MPR121 capacitive touch controller, adapted from
+ * Adafruit's MPR121 library and built on Adafruit BusIO.
+ * - begin() writes the filter, charge, and baseline-tracking registers from
+ *   Config.h, tuned for sensing through a thick acrylic overlay
+ * - touched() runs software touch detection (EMA-smoothed delta with
+ *   hysteresis and debounce) instead of using the chip's touch-status bits
+ */
 
 #include <Adafruit_BusIO_Register.h>
 #include <Adafruit_I2CDevice.h>
@@ -16,7 +25,7 @@ enum {
   MPR121_TOUCHSTATUS_H = 0x01,
 
   // --- Initial Filtered Data Registers ---
-  MPR121_FILTDATA_0L = 0x04, // 8 least-siginificant bits of electrode 0
+  MPR121_FILTDATA_0L = 0x04, // 8 least-significant bits of electrode 0
   MPR121_FILTDATA_0H = 0x05, // 2 most-significant bits of electrode 0
 
   // --- Initial Baseline Data Register ---
@@ -55,7 +64,7 @@ enum {
   MPR121_CHARGECURR_0 = 0x5F, // through 0x6A for electrodes 0-11
 
   // --- Individual Electrode CDT (packed, 2 electrodes per register) ---
-  MPR121_CHARGETIME_1 = 0x6C, // throuhg 0x71 for electrodes 0-11
+  MPR121_CHARGETIME_1 = 0x6C, // through 0x71 for electrodes 0-11
 
   // --- Auto-configuration Registers ---
   MPR121_AUTOCONFIG0 = 0x7B,
@@ -71,33 +80,109 @@ enum {
 class MPR121 {
 public:
   MPR121();
-  bool begin(uint8_t i2caddr = Config::Touch::MPR121_I2C_ADDR,
-             TwoWire *theWire = &Wire,
-             uint8_t touchThreshold = Config::Touch::TOUCH_THRESHOLD,
-             uint8_t releaseThreshold = Config::Touch::RELEASE_THRESHOLD,
+
+  /**
+   * @brief Soft-reset the MPR121, write every configuration register, and
+   * enter run mode. Blocks ~1 s at the end to let auto-configuration finish.
+   *
+   * @param i2c_addr I2C address of the MPR121
+   * @param wire I2C bus the MPR121 is on
+   * @param touch_threshold chip touch threshold, written to every electrode
+   * @param release_threshold chip release threshold, written to every
+   * electrode
+   * @param autoconfig true enables auto-configuration and
+   * auto-reconfiguration of per-electrode charge current/time
+   * @return false if the device does not respond or the soft reset fails
+   */
+  bool begin(uint8_t i2c_addr = config::touch::MPR121_I2C_ADDR,
+             TwoWire *wire = &Wire,
+             uint8_t touch_threshold = config::touch::TOUCH_THRESHOLD,
+             uint8_t release_threshold = config::touch::RELEASE_THRESHOLD,
              bool autoconfig = true);
 
+  /**
+   * @brief Read an electrode's 10-bit filtered data.
+   *
+   * @param electrode electrode number (0-11)
+   * @return filtered value, or 0 if the electrode number is out of range
+   */
   uint16_t filteredData(uint8_t electrode);
+
+  /**
+   * @brief Read an electrode's baseline, scaled to the 10-bit filtered range.
+   *
+   * @param electrode electrode number (0-11)
+   * @return baseline value, or 0 if the electrode number is out of range
+   */
   uint16_t baselineData(uint8_t electrode);
 
+  /**
+   * @brief Read one 8-bit register.
+   *
+   * @param reg register address
+   * @return register value
+   */
   uint8_t readRegister8(uint8_t reg);
+
+  /**
+   * @brief Write one 8-bit register. The chip only accepts most writes in
+   * STOP mode, so this enters STOP mode and restores the previous ECR value
+   * around the write when needed.
+   *
+   * @param reg register address
+   * @param value value to write
+   */
   void writeRegister(uint8_t reg, uint8_t value);
+
+  /**
+   * @brief Set the chip's touch and release thresholds on all 12 electrodes.
+   *
+   * @param touch touch threshold
+   * @param release release threshold
+   */
   void setThresholds(uint8_t touch, uint8_t release);
+
+  /**
+   * @brief Configure the auto-configuration registers. Takes effect on the
+   * next STOP to RUN transition.
+   *
+   * @param autoconfig true enables auto-configuration and
+   * auto-reconfiguration with the limits from Config.h
+   */
   void setAutoconfig(bool autoconfig);
 
+  /**
+   * @brief Run software touch detection on every enabled electrode: EMA-
+   * smoothed (filtered - baseline) delta with hysteresis and debounce.
+   *
+   * @return bitmask of touched electrodes (bit i = electrode i)
+   */
   uint16_t touched();
 
+  /**
+   * @brief Print the key configuration registers over Serial.
+   */
   void verifyRegisters();
+
+  /**
+   * @brief Update one electrode's smoothed delta and print it over Serial as
+   * CSV: electrode, filtered, baseline, smoothed delta.
+   *
+   * @param electrode electrode number (must be < NUM_ELECTRODES)
+   */
   void dumpCapData(uint8_t electrode);
+
+  /**
+   * @brief Print every electrode's charge current (CDC) and charge time
+   * (CDT) over Serial.
+   */
   void dumpCDCandCDTRegisters();
 
 private:
-  Adafruit_I2CDevice *i2c_dev = NULL;
+  Adafruit_I2CDevice *i2c_dev_ = NULL;
 
-  float smoothDelta[Config::Touch::NUM_ELECTRODES] = {0.0f};
-  uint8_t touchDebounceCount[Config::Touch::NUM_ELECTRODES] = {0};
-  uint8_t releaseDebounceCount[Config::Touch::NUM_ELECTRODES] = {0};
-  bool isTouched[Config::Touch::NUM_ELECTRODES] = {false};
+  float smooth_delta_[config::touch::NUM_ELECTRODES] = {0.0f};
+  uint8_t touch_debounce_count_[config::touch::NUM_ELECTRODES] = {0};
+  uint8_t release_debounce_count_[config::touch::NUM_ELECTRODES] = {0};
+  bool is_touched_[config::touch::NUM_ELECTRODES] = {false};
 };
-
-#endif

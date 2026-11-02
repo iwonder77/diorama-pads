@@ -2,8 +2,8 @@
 #include "Spotlight.h"
 
 bool App::setup() {
-  Spotlight::init();
-  Spotlight::allOff();
+  spotlight::init();
+  spotlight::allOff();
 
   if (!mpr121_.begin()) {
     Serial.print("MPR121 not found, check wiring");
@@ -14,7 +14,7 @@ bool App::setup() {
 
   mpr121_.verifyRegisters();
 
-  if (state_ == Config::AppState::DEBUG) {
+  if (state_ == config::AppState::DEBUG) {
     Serial.println("=== FULL ELECTRODE READINGS ===");
     Serial.println("Electrode, Filtered, Baseline, Delta");
   }
@@ -23,13 +23,13 @@ bool App::setup() {
 
 void App::loopOnce() {
   switch (state_) {
-  case Config::AppState::DEBUG:
+  case config::AppState::DEBUG:
     runDebug();
     break;
-  case Config::AppState::RUN:
+  case config::AppState::RUN:
     run();
     break;
-  case Config::AppState::ERROR_RECOVERY:
+  case config::AppState::ERROR_RECOVERY:
     // TODO: implement recover() method
     break;
   default:
@@ -38,38 +38,36 @@ void App::loopOnce() {
 }
 
 void App::runDebug() {
-  for (uint8_t i = 0; i < Config::Touch::NUM_ELECTRODES; i++) {
+  for (uint8_t i = 0; i < config::touch::NUM_ELECTRODES; i++) {
     mpr121_.dumpCapData(i);
   }
   Serial.println();
   delay(10);
 }
 
-// NOTE: query MPR121's touched() method only when system is in IDLE or in
-// COOLDOWN (not playing sounds) to avoid speaker interference messing with
-// baseline tracking and delta updates
+// NOTE: touched() is polled every pass so each pad is edge-detected on its
+// own, which lets several spotlights be on at once with independent timers
 void App::run() {
-  // always take readings to turn on multiple spotlights at once
   curr_touched_ = mpr121_.touched();
-  for (uint8_t i = 0; i < Config::Touch::NUM_ELECTRODES; i++) {
+  for (uint8_t i = 0; i < config::touch::NUM_ELECTRODES; i++) {
     if ((curr_touched_ & _BV(i)) && !(last_touched_ & _BV(i))) {
-      // if it *is* touched and *wasnt* touched before, turn on spotlight and
-      // take timestamp for brief cooldown period
-      Spotlight::on(i);
+      // new touch (touched now, not touched last pass): turn the spotlight on
+      // and start (or restart) its on-period timer
+      spotlight::on(i);
       spotlights_on_at_[i] = millis();
       spotlight_on_[i] = true;
     }
     if (spotlight_on_[i] && millis() - spotlights_on_at_[i] >
-                                Config::Spotlight::SPOTLIGHT_ON_PERIOD_MS) {
-      // if spotlight is on and its on period has passed, turn off and restart
-      // timestamp
-      Spotlight::off(i);
+                                config::spotlight::SPOTLIGHT_ON_PERIOD_MS) {
+      // on-period elapsed: turn off and clear the timestamp, even if the pad
+      // is still held (a new touch is required to relight it)
+      spotlight::off(i);
       spotlight_on_[i] = false;
       spotlights_on_at_[i] = 0;
     }
   }
   last_touched_ = curr_touched_;
 
-  // calm lil delay to prevent overwhelming mcu
+  // short pause between sensor polls
   delay(10);
 }

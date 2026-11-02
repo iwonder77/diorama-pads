@@ -4,11 +4,11 @@
 #include "src/App.h"
 #include "src/Config.h"
 
-App app = App(Config::AppState::RUN);
+App app = App(config::AppState::RUN);
 
 // Task Watchdog Timer Configuration Struct
 esp_task_wdt_config_t twdt_config = {
-  .timeout_ms = Config::WATCHDOG_TIMEOUT_MS,
+  .timeout_ms = config::WATCHDOG_TIMEOUT_MS,
   .idle_core_mask = (1 << 0),  // ESP32-C3 has only one core
   .trigger_panic = true
 };
@@ -28,7 +28,7 @@ void setup() {
 
   uint8_t attempts = 0;
 
-  while (attempts < Config::MAX_RETRY_ATTEMPTS) {
+  while (attempts < config::MAX_RETRY_ATTEMPTS) {
     if (app.setup()) {
       break;  // success
     }
@@ -41,7 +41,7 @@ void setup() {
     delay(100);
   }
 
-  if (attempts == Config::MAX_RETRY_ATTEMPTS) {
+  if (attempts == config::MAX_RETRY_ATTEMPTS) {
     Serial.println("App setup failed, check wiring...");
     Serial.println("Letting watchdog reset.");
     while (1);  // intentionally enter infinite loop to let watchdog reset firmware

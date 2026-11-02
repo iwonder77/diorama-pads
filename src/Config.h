@@ -1,25 +1,28 @@
-#ifndef CONFIG_H
-#define CONFIG_H
+#pragma once
 /**
  * Config.h
  *
- * Centralized configuration constants used by the diorama touch pads system
+ * Centralized configuration constants for the diorama touch pads:
+ * - app-level settings (run mode, watchdog, setup retries)
+ * - spotlight pins and on-period
+ * - MPR121 register values and software touch-detection tuning
  */
 
 #include <Arduino.h>
 
-namespace Config {
-enum class AppState { DEBUG, RUN, ERROR_RECOVERY };
+namespace config {
+enum class AppState : uint8_t { DEBUG, RUN, ERROR_RECOVERY };
 constexpr uint32_t WATCHDOG_TIMEOUT_MS = 10000;
 constexpr uint8_t MAX_RETRY_ATTEMPTS = 10;
 
-namespace Spotlight {
+namespace spotlight {
 constexpr uint8_t SPOTLIGHT_COUNT = 3;
+// index i = MPR121 electrode i: Allosaurus, Brachiosaurus, Conifer
 constexpr uint8_t SPOTLIGHT_PINS[SPOTLIGHT_COUNT] = {7, 10, 8};
 constexpr uint32_t SPOTLIGHT_ON_PERIOD_MS = 5000;
-} // namespace Spotlight
+} // namespace spotlight
 
-namespace Touch {
+namespace touch {
 constexpr uint8_t MPR121_I2C_ADDR = 0x5A;
 constexpr uint8_t NUM_ELECTRODES = 3;
 
@@ -58,7 +61,7 @@ constexpr uint8_t REG_CONFIG2 = (CDT_GLOBAL << 5) | (SFI << 3) | ESI;
 // * MHD (Maximum Half Delta): largest variation allowed through baseline filter
 // * NHD (Noise Half Delta): baseline step size when non-noise drift IS detected
 // * NCL (Noise Count Limit): samples needed above MHD to treat changes as touch
-// * FDL (Filter Delay Limit): controles baseline update speed (larger = slower)
+// * FDL (Filter Delay Limit): controls baseline update speed (larger = slower)
 constexpr uint8_t MHDF = 0x04; // tiny delta (±8 counts) are tracked immediately
 constexpr uint8_t NHDF = 0x01; // tiny increment (1 count) when baseline adjusts
 constexpr uint8_t NCLF = 0x90; // 144 successive samples beyond MHD b4 adjusting
@@ -75,7 +78,7 @@ constexpr uint8_t FDLR = 0x00;
 // * ELEPROX_EN - bits [5:4], enables and controls proximity detection
 // * ELE_EN - bits [3:0], enables electrode touch/capacitance detection
 constexpr uint8_t CL = 0b11; // init baseline loaded with 5 hb of 1st electrode
-constexpr uint8_t ELEPROX_EN = 0b00;       // proximitiy detection disabled
+constexpr uint8_t ELEPROX_EN = 0b00;       // proximity detection disabled
 constexpr uint8_t ELE_EN = NUM_ELECTRODES; // enable electrodes 0-x (run mode)
 constexpr uint8_t REG_ECR_RUN = (CL << 6) | (ELEPROX_EN << 4) | ELE_EN;
 
@@ -87,6 +90,10 @@ constexpr uint8_t REG_ECR_RUN = (CL << 6) | (ELEPROX_EN << 4) | ELE_EN;
 //  * BVA - bits [3:2], fill with same bits as CL bits in ECR (0x5E) register
 //  * ARE (Auto-Reconfiguration Enable) - bit 1
 //  * ACE (Auto-Configuration Enable) - bit 0
+// NOTE: REG_AUTOCONFIG0 (ACE = ARE = 0) is only written when
+// MPR121::begin() is called with autoconfig = false. The default call in
+// App::setup() enables autoconfig, which builds its own AUTOCONFIG0 value
+// with ACE = ARE = 1 from FFI, RETRY, and BVA below.
 constexpr uint8_t RETRY = 0b00;
 constexpr uint8_t BVA = CL;
 constexpr uint8_t ARE = 0;
@@ -107,7 +114,7 @@ constexpr uint8_t REG_AUTOCONFIG0 =
 //  * USL: sets electrode data level up limit for autoconfig boundary check
 // Low-Side Limit Register: 0x7E (LOWLIMIT)
 //  * LSL: sets electrode data level low limit for autoconfig boundary check
-// Up-Side Limit Register: 0x7F (TARGETLIMIT)
+// Target Level Register: 0x7F (TARGETLIMIT)
 //  * TL: expected target electrode data level for autoconfig
 // (remember, formulas below assume Vdd = 3.3V)
 constexpr uint8_t USL = 200; // ((Vdd - 0.7)/Vdd) * 256
@@ -120,6 +127,5 @@ constexpr int16_t DELTA_TOUCH_THRESHOLD = -25;
 constexpr int16_t DELTA_RELEASE_THRESHOLD = -15;
 constexpr uint8_t DEBOUNCE_COUNT = 5;
 
-} // namespace Touch
-} // namespace Config
-#endif
+} // namespace touch
+} // namespace config

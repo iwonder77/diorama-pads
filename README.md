@@ -86,9 +86,9 @@ flowchart LR
   STOP mode, because the datasheet (§5.1) only allows writes there.
   `touched()` reads filtered and baseline data and returns a bitmask of
   touched pads from the software detector.
-- **`Spotlight`** (`src/Spotlight.h`): Small free functions (`init`, `on`,
+- **`spotlight`** (`src/Spotlight.h`): Small free functions (`init`, `on`,
   `off`, `allOff`) that drive the SSR control pins, with bounds checks.
-- **`Config`** (`src/Config.h`): Every tunable constant, including the MPR121
+- **`config`** (`src/Config.h`): Every tunable constant, including the MPR121
   register values. Each register value is built from named bit fields, with
   references to datasheet sections.
 
@@ -149,7 +149,7 @@ arduino-cli monitor -p <port> -c baudrate=115200
 ```
 
 - **Build mode:** production builds must use `RUN`, set in
-  `diorama-pads.ino`: `App app = App(Config::AppState::RUN);`.
+  `diorama-pads.ino`: `App app = App(config::AppState::RUN);`.
 - **Upload quirk:** the ESP32-C3 uploads over native USB. If the port doesn't
   appear or the upload fails, put the board into download mode: hold
   **BOOT**, press and release **RESET**, then release **BOOT**.
