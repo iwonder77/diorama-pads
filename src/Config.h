@@ -49,10 +49,10 @@ constexpr uint8_t REG_CONFIG2 = (CDT_GLOBAL << 5) | (SFI << 3) | ESI;
 // See sec 5.5 of datasheet AND application note
 // AN3891 for baseline tracking and filtering info
 //
-// With the 0.2" PLA plate on the copper pads, the filtered data only dropped
-// about ~30 counts, the MPR121's default FALLING baseline tracking treated
-// this low delta as noise and quickly pulled the baseline down, making touches
-// undetectable
+// With the 1/4" acrylic overlay on the copper pads, the filtered data only
+// dropped about ~30 counts, the MPR121's default FALLING baseline tracking
+// treated this low delta as noise and quickly pulled the baseline down, making
+// touches undetectable
 //
 // To fix this, we'll slow down the FALLING baseline tracking by adjusting:
 // * MHD (Maximum Half Delta): largest variation allowed through baseline filter

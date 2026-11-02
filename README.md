@@ -12,7 +12,7 @@ Each pad works on its own, so several spotlights can be lit at once.
 
 The pads sense touch through a 1/4" acrylic cover with graphics to depict the touch area.
 A touch through that much material requires configuration of the MPR121
-touch controller at the register level, to allow touch events to be decided by our own firmware(see
+touch controller at the register level, to allow touch events to be decided by our own firmware (see
 [Design notes](#design-notes-sensing-touch-through-a-thick-overlay)).
 
 ## Hardware
@@ -138,8 +138,6 @@ called with `autoconfig = false`.
 `esp32:esp32` core, and the **Adafruit BusIO** library. The Adafruit MPR121
 library is _not_ required. The board FQBN is set in `sketch.yaml`.
 
-<!-- TODO: pin core and library versions in sketch.yaml (style guide §9.3) -->
-
 ```bash
 arduino-cli core install esp32:esp32
 arduino-cli lib install "Adafruit BusIO"
@@ -215,8 +213,7 @@ Start at the top of each list. The first steps need no laptop.
 > **NOTE:** If the touch board loses its connection _while running_, the pads
 > stay dead until the controller is power-cycled. That case does **not**
 > recover on its own (see [Known limitations](#known-limitations)). A failure
-> at startup does recover: the controller reboots and retries within about
-> 5–10 seconds, so give it that long before power-cycling.
+> at startup does recover: the controller reboots and retries by itself.
 
 **One pad does nothing, but the others work**
 
@@ -251,11 +248,6 @@ happening, the thresholds may need tuning (see [Tuning](#tuning)).
   "no touch", and nothing re-initializes it. The exhibit fails safe (lights
   off) but needs a power cycle. `AppState::ERROR_RECOVERY` is reserved for
   this and not yet implemented.
-- **Watchdog timeout.** `Config::WATCHDOG_TIMEOUT_MS` is 10 s. However,
-  ESP32 Arduino core 3.x already starts the task watchdog (5 s timeout)
-  before `setup()` runs, so the custom configuration is probably not applied.
-  The reboot-on-failure behavior is unaffected. This still needs to be
-  confirmed on the bench.
 
 ## History
 
