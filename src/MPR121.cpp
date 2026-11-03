@@ -4,6 +4,15 @@
 
 bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
                    uint8_t release_threshold, bool autoconfig) {
+  // clear software detection state so a re-init (runtime recovery) starts
+  // from scratch rather than from stale pre-failure readings
+  for (uint8_t i = 0; i < config::touch::NUM_ELECTRODES; i++) {
+    smooth_delta_[i] = 0.0f;
+    touch_debounce_count_[i] = 0;
+    release_debounce_count_[i] = 0;
+    is_touched_[i] = false;
+  }
+
   if (i2c_dev_)
     delete i2c_dev_;
   i2c_dev_ = new Adafruit_I2CDevice(i2c_addr, wire);
@@ -69,6 +78,9 @@ bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
 
   // ---------- TRANSITION TO RUN Mode ----------
   writeRegister(MPR121_ECR, config::touch::REG_ECR_RUN);
+  // remember the run-mode ECR value as read back from the chip, so
+  // isRunning() compares against what the chip actually reports
+  run_ecr_ = readRegister8(MPR121_ECR);
   // --------------------------------------------
 
   // auto-config triggers after transition to run mode (previous writeRegister()
@@ -80,6 +92,12 @@ bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
   dumpCDCandCDTRegisters();
 
   return true;
+}
+
+bool MPR121::isRunning() const {
+  // a chip reset returns ECR to STOP mode (0x00), and a failed I2C read won't
+  // return the run-mode value either
+  return readRegister8(MPR121_ECR) == run_ecr_;
 }
 
 uint16_t MPR121::filteredData(uint8_t electrode) const {

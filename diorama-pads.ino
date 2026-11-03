@@ -17,6 +17,8 @@ esp_task_wdt_config_t twdt_config = {
 void setup() {
   Serial.begin(115200);
   Wire.begin();
+  // bound every I2C transaction so a wedged bus can't stall the main loop
+  Wire.setTimeOut(config::I2C_TIMEOUT_MS);
   delay(100);
 
   // initialize the Task Watchdog
@@ -52,4 +54,9 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();
   app.loopOnce();
+
+  // NOTE: App's timing is non-blocking (millis()-based), so loop() would
+  // otherwise spin without ever blocking. The Arduino core does not yield
+  // between loop() calls, so give the FreeRTOS idle task a tick each pass
+  vTaskDelay(config::LOOP_YIELD_TICKS);
 }

@@ -3,7 +3,8 @@
  * Config.h
  *
  * Centralized configuration constants for the diorama touch pads:
- * - app-level settings (run mode, watchdog, setup retries)
+ * - app-level settings (run mode, watchdog, setup retries, loop timing)
+ * - sensor health check and runtime recovery
  * - spotlight pins and on-period
  * - MPR121 register values and software touch-detection tuning
  */
@@ -14,6 +15,28 @@ namespace config {
 enum class AppState : uint8_t { DEBUG, RUN, ERROR_RECOVERY };
 constexpr uint32_t WATCHDOG_TIMEOUT_MS = 10000;
 constexpr uint8_t MAX_RETRY_ATTEMPTS = 10;
+
+// ----- LOOP TIMING -----
+// pause between the end of one sensor poll and the start of the next; the
+// software debounce (DEBOUNCE_COUNT) counts polls, so this sets its timing
+constexpr uint32_t POLL_PERIOD_MS = 10;
+// FreeRTOS ticks loop() yields each pass (1 tick = 1 ms) so the idle task
+// gets regular CPU time
+constexpr uint32_t LOOP_YIELD_TICKS = 1;
+
+// ----- I2C -----
+// matches the ESP32 Arduino core's default; set explicitly so it's visible
+constexpr uint16_t I2C_TIMEOUT_MS = 50;
+
+// ----- SENSOR HEALTH CHECK & RECOVERY -----
+// in RUN, the MPR121's ECR register is read back every
+// HEALTH_CHECK_PERIOD_MS; a mismatch means the chip reset or the I2C link
+// failed. After HEALTH_CHECK_FAILURE_LIMIT consecutive mismatches the app
+// turns all spotlights off and re-initializes the MPR121 every
+// RECOVERY_RETRY_PERIOD_MS until it succeeds
+constexpr uint32_t HEALTH_CHECK_PERIOD_MS = 1000;
+constexpr uint8_t HEALTH_CHECK_FAILURE_LIMIT = 3;
+constexpr uint32_t RECOVERY_RETRY_PERIOD_MS = 2000;
 
 namespace spotlight {
 constexpr uint8_t SPOTLIGHT_COUNT = 3;

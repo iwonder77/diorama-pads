@@ -69,23 +69,33 @@ flowchart LR
     F --> G[SSR → LED driver]
 ```
 
-- **`diorama-pads.ino`**: Bring-up only. It starts Serial and I2C and sets up
-  the ESP32 task watchdog. It then calls `App::setup()`, retrying up to 10
-  times. If every attempt fails, it stops feeding the watchdog on purpose so
-  the board reboots and tries again, rather than sitting dark. `loop()` feeds
-  the watchdog and calls `App::loopOnce()`.
-- **`App`** (`src/App.h/.cpp`): Runs one of two modes, chosen at compile time.
-  `RUN` is the production behavior: on a new touch it turns that pad's
-  spotlight on and starts a 5 s timer, tracked separately for each pad and
-  safe across `millis()` rollover. `DEBUG` prints raw sensor data for tuning
-  (see [Tuning](#tuning)).
+- **`diorama-pads.ino`**: Bring-up only. It starts Serial and I2C (with an
+  explicit bus timeout) and sets up the ESP32 task watchdog. It then calls
+  `App::setup()`, retrying up to 10 times. If every attempt fails, it stops
+  feeding the watchdog on purpose so the board reboots and tries again,
+  rather than sitting dark. `loop()` feeds the watchdog, calls
+  `App::loopOnce()`, and yields one FreeRTOS tick.
+- **`App`** (`src/App.h/.cpp`): A small state machine. The starting mode is
+  chosen at compile time. All timing is non-blocking and based on `millis()`.
+  - `RUN` is the production behavior. On a new touch it turns that pad's
+    spotlight on and starts a 5 s timer, tracked separately for each pad and
+    safe across `millis()` rollover. It also health-checks the MPR121 once a
+    second.
+  - `ERROR_RECOVERY` is entered from `RUN` after three failed health checks
+    in a row. It turns all spotlights off and re-initializes the MPR121 every
+    2 s until that succeeds, then returns to `RUN`.
+  - `DEBUG` prints raw sensor data for tuning (see [Tuning](#tuning)).
 - **`MPR121`** (`src/MPR121.h/.cpp`): The touch-controller driver, adapted
   from [Adafruit's MPR121 library](https://github.com/adafruit/Adafruit_MPR121).
   `begin()` soft-resets the chip and writes the
   filter, charge, and baseline-tracking registers. Every write goes through
   STOP mode, because the datasheet (§5.1) only allows writes there.
   `touched()` reads filtered and baseline data and returns a bitmask of
-  touched pads from the software detector.
+  touched pads from the software detector. `isRunning()` is the health check:
+  it reads back the electrode configuration register (ECR) and compares it
+  with the value recorded when `begin()` entered run mode. A chip reset puts
+  the MPR121 back in STOP mode, and a failed I2C read won't return the
+  run-mode value either.
 - **`spotlight`** (`src/Spotlight.h`): Small free functions (`init`, `on`,
   `off`, `allOff`) that drive the SSR control pins, with bounds checks.
 - **`Debug.h`** (`src/Debug.h`): `DEBUG_PRINT` / `DEBUG_PRINTLN` macros
@@ -132,6 +142,10 @@ called with `autoconfig = false`.
 - A task watchdog reboots the board if `loop()` stops running.
 - A failed sensor setup is retried and then turned into a reboot, so the
   exhibit never just sits dark.
+- The touch controller is health-checked while running. If it resets or drops
+  off the I2C bus, the spotlights turn off and the firmware re-initializes it
+  in the background, with no power cycle needed.
+- Every I2C transaction has an explicit timeout.
 - All spotlights are turned off at startup.
 - Every spotlight has a hard 5 s on-time.
 
@@ -177,6 +191,7 @@ The main settings in `src/Config.h`:
 | `DELTA_TOUCH_THRESHOLD` (−25)   | More negative = less sensitive                         |
 | `DELTA_RELEASE_THRESHOLD` (−15) | Must stay above the touch threshold to keep hysteresis |
 | `DEBOUNCE_COUNT` (5)            | Higher = slower but steadier response                  |
+| `POLL_PERIOD_MS` (10)           | Gap between sensor polls. Debounce counts polls        |
 | `ALPHA` (0.4)                   | Lower = smoother but slower response                   |
 | `SPOTLIGHT_ON_PERIOD_MS` (5000) | How long a spotlight stays on                          |
 
@@ -210,14 +225,16 @@ Start at the top of each list. The first steps need no laptop.
 3. Power-cycle the controller: unplug it for 10 seconds, then plug it back in.
    Keep hands off the pads for a few seconds while it starts up, because the
    sensor calibrates at power-up.
-4. With a laptop: open a serial monitor at 115200 baud and power-cycle. If it
-   prints `I2C Fail` or `App setup failed` over and over, the controller can't
-   reach the touch board, so recheck the wiring from step 2.
+4. With a laptop: open a serial monitor at 115200 baud. If it prints
+   `Recovery: MPR121 not responding` (while running) or `I2C Fail` /
+   `App setup failed` (at startup) over and over, the controller can't reach
+   the touch board, so recheck the wiring from step 2.
 
-> **NOTE:** If the touch board loses its connection _while running_, the pads
-> stay dead until the controller is power-cycled. That case does **not**
-> recover on its own (see [Known limitations](#known-limitations)). A failure
-> at startup does recover: the controller reboots and retries by itself.
+> **NOTE:** Losing the touch board recovers on its own once the connection is
+> back. If it drops out _while running_, the controller turns all spotlights
+> off and retries every 2 seconds, and the pads work again without a power
+> cycle. If it fails _at startup_, the controller reboots and tries again. So
+> after reseating a cable in step 2, wait a few seconds before power-cycling.
 
 **One pad does nothing, but the others work**
 
@@ -244,14 +261,6 @@ on the relays or drivers.
 Look for something touching or resting on the pad, moisture on the acrylic, or
 something metal placed near the pads. Power-cycle to recalibrate. If it keeps
 happening, the thresholds may need tuning (see [Tuning](#tuning)).
-
-## Known limitations
-
-- **No runtime recovery for the touch sensor.** I2C errors are not checked.
-  If the MPR121 resets or disconnects after startup, its readings look like
-  "no touch", and nothing re-initializes it. The exhibit fails safe (lights
-  off) but needs a power cycle. `AppState::ERROR_RECOVERY` is reserved for
-  this and not yet implemented.
 
 ## History
 
