@@ -1,7 +1,6 @@
 #include "MPR121.h"
 #include "Config.h"
-
-MPR121::MPR121() {}
+#include "Debug.h"
 
 bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
                    uint8_t release_threshold, bool autoconfig) {
@@ -11,29 +10,29 @@ bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
   delay(10);
 
   if (!i2c_dev_->begin()) {
-    Serial.print(i2c_addr, HEX);
-    Serial.println(": I2C Fail");
+    DEBUG_PRINT(i2c_addr, HEX);
+    DEBUG_PRINTLN(": I2C Fail");
     return false;
   }
 
   // reset all registers with a soft reset
-  writeRegister(MPR121_SOFTRESET, 0x63);
+  writeRegister(MPR121_SOFTRESET, MPR121_SOFTRESET_CMD);
 
-  Serial.println("Initial CDC and CDT Values:");
+  DEBUG_PRINTLN("Initial CDC and CDT Values:");
   dumpCDCandCDTRegisters();
   delay(10);
 
   // ------------ CRITICAL: Enter STOP mode before configuration ------------
   // DATASHEET specifically states in sec 5.1 that "register write operation can
   // only be done in Stop Mode"
-  writeRegister(MPR121_ECR, 0x00);
+  writeRegister(MPR121_ECR, MPR121_ECR_STOP);
   delay(10);
   // -------------------------------------------------------------------------
 
   uint8_t c = readRegister8(MPR121_CONFIG2);
-  if (c != 0x24) {
-    Serial.print(i2c_addr, HEX);
-    Serial.println(": Reset Fail");
+  if (c != MPR121_CONFIG2_RESET_VALUE) {
+    DEBUG_PRINT(i2c_addr, HEX);
+    DEBUG_PRINTLN(": Reset Fail");
     return false;
   }
 
@@ -55,13 +54,13 @@ bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
   writeRegister(MPR121_NCLR, config::touch::NCLR);
   writeRegister(MPR121_FDLR, config::touch::FDLR);
 
-  writeRegister(MPR121_NHDT, 0x00);
-  writeRegister(MPR121_NCLT, 0x00);
-  writeRegister(MPR121_FDLT, 0x00);
+  writeRegister(MPR121_NHDT, config::touch::NHDT);
+  writeRegister(MPR121_NCLT, config::touch::NCLT);
+  writeRegister(MPR121_FDLT, config::touch::FDLT);
   // ------------------------------------------------------
 
   // ---------- DEBOUNCE ----------
-  writeRegister(MPR121_DEBOUNCE, 0);
+  writeRegister(MPR121_DEBOUNCE, config::touch::CHIP_DEBOUNCE);
   // ------------------------------
 
   // ---------- AUTOCONFIG ----------
@@ -77,14 +76,14 @@ bool MPR121::begin(uint8_t i2c_addr, TwoWire *wire, uint8_t touch_threshold,
   // give it some time to complete before outputting CDCx/CDTx values
   delay(1000);
 
-  Serial.println("New CDC and CDT Values:");
+  DEBUG_PRINTLN("New CDC and CDT Values:");
   dumpCDCandCDTRegisters();
 
   return true;
 }
 
-uint16_t MPR121::filteredData(uint8_t electrode) {
-  if (electrode >= 12)
+uint16_t MPR121::filteredData(uint8_t electrode) const {
+  if (electrode >= MPR121_ELECTRODE_COUNT)
     return 0;
   uint8_t lsb =
       readRegister8(MPR121_FILTDATA_0L + 2 * electrode); // will return 8 bits
@@ -95,8 +94,8 @@ uint16_t MPR121::filteredData(uint8_t electrode) {
   return filtered;
 }
 
-uint16_t MPR121::baselineData(uint8_t electrode) {
-  if (electrode >= 12)
+uint16_t MPR121::baselineData(uint8_t electrode) const {
+  if (electrode >= MPR121_ELECTRODE_COUNT)
     return 0;
   // read 8-bit baseline REGISTERS (these 8-bits actually represent the upper 8
   // bits of a 10-bit system)
@@ -106,7 +105,7 @@ uint16_t MPR121::baselineData(uint8_t electrode) {
   return (baseline);
 }
 
-uint8_t MPR121::readRegister8(uint8_t reg) {
+uint8_t MPR121::readRegister8(uint8_t reg) const {
   Adafruit_BusIO_Register the_reg = Adafruit_BusIO_Register(i2c_dev_, reg, 1);
 
   return (the_reg.read());
@@ -121,13 +120,14 @@ void MPR121::writeRegister(uint8_t reg, uint8_t value) {
       Adafruit_BusIO_Register(i2c_dev_, MPR121_ECR, 1);
 
   uint8_t ecr_backup = ecr_reg.read();
-  if ((reg == MPR121_ECR) || ((0x73 <= reg) && (reg <= 0x7A))) {
+  if ((reg == MPR121_ECR) ||
+      ((MPR121_GPIO_FIRST <= reg) && (reg <= MPR121_GPIO_LAST))) {
     stop_required = false;
   }
 
   if (stop_required) {
     // clear this register to set stop mode
-    ecr_reg.write(0x00);
+    ecr_reg.write(MPR121_ECR_STOP);
   }
 
   Adafruit_BusIO_Register the_reg = Adafruit_BusIO_Register(i2c_dev_, reg, 1);
@@ -141,7 +141,7 @@ void MPR121::writeRegister(uint8_t reg, uint8_t value) {
 
 void MPR121::setThresholds(uint8_t touch, uint8_t release) {
   // set all thresholds (the same)
-  for (uint8_t i = 0; i < 12; i++) {
+  for (uint8_t i = 0; i < MPR121_ELECTRODE_COUNT; i++) {
     writeRegister(MPR121_TOUCHTH_0 + 2 * i, touch);
     writeRegister(MPR121_RELEASETH_0 + 2 * i, release);
   }
@@ -214,78 +214,78 @@ uint16_t MPR121::touched() {
   return touch_mask;
 }
 
-void MPR121::verifyRegisters() {
-  Serial.println("\n======= REGISTER VERIFICATION =======");
+void MPR121::verifyRegisters() const {
+  DEBUG_PRINTLN("\n======= REGISTER VERIFICATION =======");
 
   // Check if we're in RUN or STOP mode
   uint8_t ecr = readRegister8(MPR121_ECR);
-  Serial.print("ECR (0x5E): 0x");
-  Serial.print(ecr, HEX);
-  Serial.println(ecr == 0x00 ? " [STOP MODE]" : " [RUN MODE]");
+  DEBUG_PRINT("ECR (0x5E): 0x");
+  DEBUG_PRINT(ecr, HEX);
+  DEBUG_PRINTLN(ecr == 0x00 ? " [STOP MODE]" : " [RUN MODE]");
 
   // CONFIG1
   uint8_t cfg1 = readRegister8(MPR121_CONFIG1);
-  Serial.print("CONFIG1 (0x5C): 0x");
-  Serial.print(cfg1, HEX);
-  Serial.print("  FFI=");
-  Serial.print((cfg1 >> 6) & 0x03);
-  Serial.print(", CDC_global=");
-  Serial.println(cfg1 & 0x3F);
+  DEBUG_PRINT("CONFIG1 (0x5C): 0x");
+  DEBUG_PRINT(cfg1, HEX);
+  DEBUG_PRINT("  FFI=");
+  DEBUG_PRINT((cfg1 >> 6) & 0x03);
+  DEBUG_PRINT(", CDC_global=");
+  DEBUG_PRINTLN(cfg1 & 0x3F);
 
   // CONFIG2
   uint8_t cfg2 = readRegister8(MPR121_CONFIG2);
-  Serial.print("CONFIG2 (0x5D): 0x");
-  Serial.print(cfg2, HEX);
-  Serial.print("  CDT_global=");
-  Serial.print((cfg2 >> 5) & 0x07);
-  Serial.print(", SFI=");
-  Serial.print((cfg2 >> 3) & 0x03);
-  Serial.print(", ESI=");
-  Serial.println(cfg2 & 0x07);
+  DEBUG_PRINT("CONFIG2 (0x5D): 0x");
+  DEBUG_PRINT(cfg2, HEX);
+  DEBUG_PRINT("  CDT_global=");
+  DEBUG_PRINT((cfg2 >> 5) & 0x07);
+  DEBUG_PRINT(", SFI=");
+  DEBUG_PRINT((cfg2 >> 3) & 0x03);
+  DEBUG_PRINT(", ESI=");
+  DEBUG_PRINTLN(cfg2 & 0x07);
 
   // AUTOCONFIG0
   uint8_t ac0 = readRegister8(MPR121_AUTOCONFIG0);
-  Serial.print("AUTOCONFIG0 (0x7B): 0x");
-  Serial.print(ac0, HEX);
-  Serial.print("  ACE=");
-  Serial.print(ac0 & 0x01);
-  Serial.print(", ARE=");
-  Serial.println((ac0 >> 1) & 0x01);
+  DEBUG_PRINT("AUTOCONFIG0 (0x7B): 0x");
+  DEBUG_PRINT(ac0, HEX);
+  DEBUG_PRINT("  ACE=");
+  DEBUG_PRINT(ac0 & 0x01);
+  DEBUG_PRINT(", ARE=");
+  DEBUG_PRINTLN((ac0 >> 1) & 0x01);
 
   // Baseline tracking registers
-  Serial.print("MHDF (0x2F): ");
-  Serial.println(readRegister8(0x2F), HEX);
-  Serial.print("NHDF (0x30): ");
-  Serial.println(readRegister8(0x30), HEX);
-  Serial.print("NCLF (0x31): ");
-  Serial.println(readRegister8(0x31), HEX);
-  Serial.print("FDLF (0x32): ");
-  Serial.println(readRegister8(0x32), HEX);
+  DEBUG_PRINT("MHDF (0x2F): ");
+  DEBUG_PRINTLN(readRegister8(MPR121_MHDF), HEX);
+  DEBUG_PRINT("NHDF (0x30): ");
+  DEBUG_PRINTLN(readRegister8(MPR121_NHDF), HEX);
+  DEBUG_PRINT("NCLF (0x31): ");
+  DEBUG_PRINTLN(readRegister8(MPR121_NCLF), HEX);
+  DEBUG_PRINT("FDLF (0x32): ");
+  DEBUG_PRINTLN(readRegister8(MPR121_FDLF), HEX);
 
   // Individual CDC values
-  Serial.print("Individual CDC [E0-E2]: ");
-  for (int i = 0; i < 3; i++) {
-    Serial.print(readRegister8(0x5F + i));
-    Serial.print(" ");
+  DEBUG_PRINT("Individual CDC [E0-E2]: ");
+  for (uint8_t i = 0; i < 3; i++) {
+    DEBUG_PRINT(readRegister8(MPR121_CHARGECURR_0 + i));
+    DEBUG_PRINT(" ");
   }
-  Serial.println();
+  DEBUG_PRINTLN();
 
   // Individual CDT values
-  Serial.print("Individual CDT [E0-E2]: ");
-  uint8_t cdt01 = readRegister8(0x6C);
-  uint8_t cdt23 = readRegister8(0x6D);
-  Serial.print(cdt01 & 0x07); // E0
-  Serial.print(" ");
-  Serial.print((cdt01 >> 4) & 0x07); // E1
-  Serial.print(" ");
-  Serial.print(cdt23 & 0x07); // E2
-  Serial.println();
+  DEBUG_PRINT("Individual CDT [E0-E2]: ");
+  uint8_t cdt01 = readRegister8(MPR121_CHARGETIME_1);
+  uint8_t cdt23 = readRegister8(MPR121_CHARGETIME_1 + 1);
+  DEBUG_PRINT(cdt01 & 0x07); // E0
+  DEBUG_PRINT(" ");
+  DEBUG_PRINT((cdt01 >> 4) & 0x07); // E1
+  DEBUG_PRINT(" ");
+  DEBUG_PRINT(cdt23 & 0x07); // E2
+  DEBUG_PRINTLN();
 
-  Serial.println("======================================\n");
+  DEBUG_PRINTLN("======================================\n");
 }
 
 void MPR121::dumpCapData(uint8_t electrode) {
-  if (electrode > 11)
+  if (electrode >= MPR121_ELECTRODE_COUNT)
     return;
 
   uint16_t f = filteredData(electrode);
@@ -297,49 +297,49 @@ void MPR121::dumpCapData(uint8_t electrode) {
       config::touch::ALPHA * (d - smooth_delta_[electrode]);
 
   // print results
-  Serial.print(electrode);
-  Serial.print(",");
-  Serial.print(f);
-  Serial.print(",");
-  Serial.print(b);
-  Serial.print(",");
-  Serial.print(smooth_delta_[electrode]);
-  Serial.println();
+  DEBUG_PRINT(electrode);
+  DEBUG_PRINT(",");
+  DEBUG_PRINT(f);
+  DEBUG_PRINT(",");
+  DEBUG_PRINT(b);
+  DEBUG_PRINT(",");
+  DEBUG_PRINT(smooth_delta_[electrode]);
+  DEBUG_PRINTLN();
 }
 
-void MPR121::dumpCDCandCDTRegisters() {
-  Serial.println("ELECTRODE: 00 01 02 03 04 05 06 07 08 09 10 11");
-  Serial.println("           -- -- -- -- -- -- -- -- -- -- -- --");
+void MPR121::dumpCDCandCDTRegisters() const {
+  DEBUG_PRINTLN("ELECTRODE: 00 01 02 03 04 05 06 07 08 09 10 11");
+  DEBUG_PRINTLN("           -- -- -- -- -- -- -- -- -- -- -- --");
 
   // CDC - Charge Discharge Current
-  Serial.print("CDC:       ");
-  for (int i = 0; i < 12; i++) {
-    uint8_t reg = readRegister8(0x5F + i);
+  DEBUG_PRINT("CDC:       ");
+  for (uint8_t i = 0; i < MPR121_ELECTRODE_COUNT; i++) {
+    uint8_t reg = readRegister8(MPR121_CHARGECURR_0 + i);
     if (reg < 10)
-      Serial.print(" ");
-    Serial.print(reg);
-    Serial.print(" ");
+      DEBUG_PRINT(" ");
+    DEBUG_PRINT(reg);
+    DEBUG_PRINT(" ");
   }
-  Serial.println();
+  DEBUG_PRINTLN();
 
   // CDT - Charge Discharge Time
-  Serial.print("CDT:       ");
-  for (int i = 0; i < 6; i++) {
+  DEBUG_PRINT("CDT:       ");
+  for (uint8_t i = 0; i < MPR121_ELECTRODE_COUNT / 2; i++) {
     // read CDT registers (6 total)
-    uint8_t reg = readRegister8(0x6C + i);
+    uint8_t reg = readRegister8(MPR121_CHARGETIME_1 + i);
     uint8_t cdt_even = reg & 0b111; // even numbered electrode CDT -> bits[2:0]
     uint8_t cdt_odd =
         (reg >> 4) & 0b111; // odd numbered electrode CDT -> bits[6:4]
     if (cdt_even < 10)
-      Serial.print(" ");
-    Serial.print(cdt_even);
-    Serial.print(" ");
+      DEBUG_PRINT(" ");
+    DEBUG_PRINT(cdt_even);
+    DEBUG_PRINT(" ");
     if (cdt_odd < 10)
-      Serial.print(" ");
-    Serial.print(cdt_odd);
-    Serial.print(" ");
+      DEBUG_PRINT(" ");
+    DEBUG_PRINT(cdt_odd);
+    DEBUG_PRINT(" ");
   }
-  Serial.println();
-  Serial.println("----------------------------------------");
-  Serial.println();
+  DEBUG_PRINTLN();
+  DEBUG_PRINTLN("----------------------------------------");
+  DEBUG_PRINTLN();
 }

@@ -88,6 +88,9 @@ flowchart LR
   touched pads from the software detector.
 - **`spotlight`** (`src/Spotlight.h`): Small free functions (`init`, `on`,
   `off`, `allOff`) that drive the SSR control pins, with bounds checks.
+- **`Debug.h`** (`src/Debug.h`): `DEBUG_PRINT` / `DEBUG_PRINTLN` macros
+  used for all Serial output. Set `DEBUG_LEVEL` to `0` to compile the
+  output out.
 - **`config`** (`src/Config.h`): Every tunable constant, including the MPR121
   register values. Each register value is built from named bit fields, with
   references to datasheet sections.
@@ -158,7 +161,8 @@ arduino-cli monitor -p <port> -c baudrate=115200
 ## Tuning
 
 Set the mode to `DEBUG` in `diorama-pads.ino`, flash, and open a serial
-monitor at 115200 baud. In `DEBUG` mode the spotlights stay off, and every
+monitor at 115200 baud. Serial output needs `DEBUG_LEVEL` of 1 or more, the
+default in `src/Debug.h`. In `DEBUG` mode the spotlights stay off, and every
 ~10 ms the firmware prints one CSV line per pad:
 
 ```

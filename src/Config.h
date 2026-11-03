@@ -71,6 +71,15 @@ constexpr uint8_t MHDR = 0x01;
 constexpr uint8_t NHDR = 0x01;
 constexpr uint8_t NCLR = 0x04;
 constexpr uint8_t FDLR = 0x00;
+// TOUCHED baseline tracking (while the chip reports a touch): all zero, so
+// the baseline holds still during a touch
+constexpr uint8_t NHDT = 0x00;
+constexpr uint8_t NCLT = 0x00;
+constexpr uint8_t FDLT = 0x00;
+
+// --- CHIP DEBOUNCE REGISTER 0x5B ---
+// chip debounce disabled; debouncing is done in software (DEBOUNCE_COUNT)
+constexpr uint8_t CHIP_DEBOUNCE = 0x00;
 
 // --- ELECTRODE CONFIGURATION REGISTER (ECR) 0x5E ---
 // see sec 5.11 of datasheet

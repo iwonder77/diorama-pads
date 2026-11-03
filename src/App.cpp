@@ -1,4 +1,5 @@
 #include "App.h"
+#include "Debug.h"
 #include "Spotlight.h"
 
 bool App::setup() {
@@ -6,7 +7,7 @@ bool App::setup() {
   spotlight::allOff();
 
   if (!mpr121_.begin()) {
-    Serial.print("MPR121 not found, check wiring");
+    DEBUG_PRINT("MPR121 not found, check wiring");
     return false;
   }
 
@@ -15,8 +16,8 @@ bool App::setup() {
   mpr121_.verifyRegisters();
 
   if (state_ == config::AppState::DEBUG) {
-    Serial.println("=== FULL ELECTRODE READINGS ===");
-    Serial.println("Electrode, Filtered, Baseline, Delta");
+    DEBUG_PRINTLN("=== FULL ELECTRODE READINGS ===");
+    DEBUG_PRINTLN("Electrode, Filtered, Baseline, Delta");
   }
   return true;
 }
@@ -41,7 +42,7 @@ void App::runDebug() {
   for (uint8_t i = 0; i < config::touch::NUM_ELECTRODES; i++) {
     mpr121_.dumpCapData(i);
   }
-  Serial.println();
+  DEBUG_PRINTLN();
   delay(10);
 }
 

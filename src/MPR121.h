@@ -77,9 +77,26 @@ enum {
   MPR121_SOFTRESET = 0x80,
 };
 
+// =============================================
+// MPR121 chip constants (see datasheet)
+// =============================================
+constexpr uint8_t MPR121_ELECTRODE_COUNT = 12;
+constexpr uint8_t MPR121_SOFTRESET_CMD = 0x63; // write to SOFTRESET to reset
+constexpr uint8_t MPR121_CONFIG2_RESET_VALUE = 0x24; // CONFIG2 after reset
+constexpr uint8_t MPR121_ECR_STOP = 0x00; // ECR value that enters STOP mode
+// GPIO registers (0x73-0x7A) can be written without entering STOP mode
+constexpr uint8_t MPR121_GPIO_FIRST = 0x73;
+constexpr uint8_t MPR121_GPIO_LAST = 0x7A;
+
+static_assert(config::touch::NUM_ELECTRODES <= MPR121_ELECTRODE_COUNT,
+              "MPR121 has only 12 electrodes");
+
 class MPR121 {
 public:
-  MPR121();
+  MPR121() = default;
+  // owns an I2C device handle; copying would duplicate ownership
+  MPR121(const MPR121 &) = delete;
+  MPR121 &operator=(const MPR121 &) = delete;
 
   /**
    * @brief Soft-reset the MPR121, write every configuration register, and
@@ -106,7 +123,7 @@ public:
    * @param electrode electrode number (0-11)
    * @return filtered value, or 0 if the electrode number is out of range
    */
-  uint16_t filteredData(uint8_t electrode);
+  uint16_t filteredData(uint8_t electrode) const;
 
   /**
    * @brief Read an electrode's baseline, scaled to the 10-bit filtered range.
@@ -114,7 +131,7 @@ public:
    * @param electrode electrode number (0-11)
    * @return baseline value, or 0 if the electrode number is out of range
    */
-  uint16_t baselineData(uint8_t electrode);
+  uint16_t baselineData(uint8_t electrode) const;
 
   /**
    * @brief Read one 8-bit register.
@@ -122,7 +139,7 @@ public:
    * @param reg register address
    * @return register value
    */
-  uint8_t readRegister8(uint8_t reg);
+  uint8_t readRegister8(uint8_t reg) const;
 
   /**
    * @brief Write one 8-bit register. The chip only accepts most writes in
@@ -162,7 +179,7 @@ public:
   /**
    * @brief Print the key configuration registers over Serial.
    */
-  void verifyRegisters();
+  void verifyRegisters() const;
 
   /**
    * @brief Update one electrode's smoothed delta and print it over Serial as
@@ -176,10 +193,10 @@ public:
    * @brief Print every electrode's charge current (CDC) and charge time
    * (CDT) over Serial.
    */
-  void dumpCDCandCDTRegisters();
+  void dumpCDCandCDTRegisters() const;
 
 private:
-  Adafruit_I2CDevice *i2c_dev_ = NULL;
+  Adafruit_I2CDevice *i2c_dev_ = nullptr;
 
   float smooth_delta_[config::touch::NUM_ELECTRODES] = {0.0f};
   uint8_t touch_debounce_count_[config::touch::NUM_ELECTRODES] = {0};

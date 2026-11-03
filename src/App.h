@@ -17,6 +17,11 @@
 #define _BV(bit) (1 << (bit))
 #endif
 
+// App indexes spotlight arrays by electrode number: one spotlight per pad
+static_assert(config::touch::NUM_ELECTRODES ==
+                  config::spotlight::SPOTLIGHT_COUNT,
+              "each touch pad needs exactly one spotlight");
+
 class App {
 public:
   /**

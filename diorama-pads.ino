@@ -3,6 +3,7 @@
 
 #include "src/App.h"
 #include "src/Config.h"
+#include "src/Debug.h"
 
 App app = App(config::AppState::RUN);
 
@@ -33,7 +34,7 @@ void setup() {
       break;  // success
     }
 
-    Serial.println("App setup failed; retrying...");
+    DEBUG_PRINTLN("App setup failed; retrying...");
     attempts++;
 
     // feed watchdog during retry events
@@ -42,8 +43,8 @@ void setup() {
   }
 
   if (attempts == config::MAX_RETRY_ATTEMPTS) {
-    Serial.println("App setup failed, check wiring...");
-    Serial.println("Letting watchdog reset.");
+    DEBUG_PRINTLN("App setup failed, check wiring...");
+    DEBUG_PRINTLN("Letting watchdog reset.");
     while (1);  // intentionally enter infinite loop to let watchdog reset firmware
   }
 }
