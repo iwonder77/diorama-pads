@@ -101,6 +101,8 @@ public:
   /**
    * @brief Soft-reset the MPR121, write every configuration register, and
    * enter run mode. Blocks ~1 s at the end to let auto-configuration finish.
+   * Also clears the software touch-detection state, so it is safe to call
+   * again to re-initialize after a failure.
    *
    * @param i2c_addr I2C address of the MPR121
    * @param wire I2C bus the MPR121 is on
@@ -116,6 +118,14 @@ public:
              uint8_t touch_threshold = config::touch::TOUCH_THRESHOLD,
              uint8_t release_threshold = config::touch::RELEASE_THRESHOLD,
              bool autoconfig = true);
+
+  /**
+   * @brief Health check: read back the ECR register and compare it with the
+   * value recorded when begin() last entered run mode.
+   *
+   * @return false if the chip has reset (back in STOP mode) or I2C failed
+   */
+  bool isRunning() const;
 
   /**
    * @brief Read an electrode's 10-bit filtered data.
@@ -197,6 +207,7 @@ public:
 
 private:
   Adafruit_I2CDevice *i2c_dev_ = nullptr;
+  uint8_t run_ecr_ = 0; // ECR read back after entering run mode in begin()
 
   float smooth_delta_[config::touch::NUM_ELECTRODES] = {0.0f};
   uint8_t touch_debounce_count_[config::touch::NUM_ELECTRODES] = {0};

@@ -4,7 +4,10 @@
  *
  * Top-level application: owns the MPR121 touch controller and coordinates
  * it with the spotlights.
- * - RUN: a new touch on pad i turns spotlight i on for a fixed period
+ * - RUN: a new touch on pad i turns spotlight i on for a fixed period, and
+ *   the MPR121 is health-checked periodically
+ * - ERROR_RECOVERY: entered from RUN when the health check keeps failing;
+ *   spotlights off, MPR121 re-initialized on a timer, back to RUN on success
  * - DEBUG: streams per-electrode sensor data over Serial for tuning
  */
 
@@ -46,9 +49,14 @@ public:
 
 private:
   // print filtered/baseline/delta for each electrode
-  void runDebug();
-  // edge-detect touches and manage each spotlight's on-period timer
-  void run();
+  void runDebug(uint32_t now_ms);
+  // health-check the MPR121, edge-detect touches, and manage each
+  // spotlight's on-period timer
+  void run(uint32_t now_ms);
+  // re-initialize the MPR121 on a timer; return to RUN on success
+  void recover(uint32_t now_ms);
+  // turn everything off, clear touch/spotlight state, enter ERROR_RECOVERY
+  void enterRecovery(uint32_t now_ms);
 
   uint16_t last_touched_ = 0;
   uint16_t curr_touched_ = 0;
@@ -58,6 +66,14 @@ private:
 
   // boolean to track if a spotlight is on
   bool spotlight_on_[config::spotlight::SPOTLIGHT_COUNT] = {false};
+
+  // end of the last sensor poll (see config::POLL_PERIOD_MS)
+  uint32_t last_poll_ms_ = 0;
+
+  // health check and recovery timing
+  uint32_t last_health_check_ms_ = 0;
+  uint8_t health_check_failures_ = 0;
+  uint32_t last_recovery_attempt_ms_ = 0;
 
   config::AppState state_;
   MPR121 mpr121_;
