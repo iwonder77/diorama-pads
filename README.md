@@ -1,5 +1,7 @@
 # Diorama Touch Pads
 
+https://github.com/user-attachments/assets/15386e79-dac8-465f-aa9c-71bdd68313ec
+
 Capacitive touch firmware for the diorama in the **Rise of the Giants** exhibit
 at Thanksgiving Point's Museum of Ancient Life.
 
